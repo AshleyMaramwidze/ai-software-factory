@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suppoty Factory</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    --bg: #f6f6f4; --panel: #fff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e4e4df;
+    --pass: #1f8a4c; --pass-bg: #e3f4ea; --chg: #b4410f; --chg-bg: #fbe8dd;
+    --pend: #8a8a84; --pend-bg: #efefeb; --human: #c27a00; --human-bg: #fff4dc;
+    --human-ink: #7a4e00; /* text-safe amber: >= 4.5:1 on --panel and --human-bg */
+    color-scheme: light;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #151514; --panel: #1f1f1d; --ink: #ececea; --muted: #9a9a94; --line: #33332f;
+      --pass: #5fd08f; --pass-bg: #17311f; --chg: #ff9a6b; --chg-bg: #3a2016;
+      --pend: #8a8a84; --pend-bg: #2a2a27; --human: #ffc04d; --human-bg: #392b0c;
+      --human-ink: #ffc04d;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 14px/1.45 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap;
+           padding: 20px 24px 8px; }
+  h1 { font-size: 18px; margin: 0; }
+  .meta { color: var(--muted); font-size: 12px; }
+  .board { display: grid; grid-template-columns: repeat(6, minmax(190px, 1fr));
+           gap: 12px; padding: 12px 24px 32px; overflow-x: auto; }
+  .col h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+            color: var(--muted); margin: 0 0 8px; display: flex; justify-content: space-between; }
+  .col.you h2 { color: var(--human); }
+  .stack { display: flex; flex-direction: column; gap: 8px; min-height: 80px;
+           border-radius: 10px; padding: 6px; background: color-mix(in srgb, var(--line) 35%, transparent); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px;
+          padding: 10px; cursor: pointer; transition: border-color .15s; }
+  .card:hover, .card:focus-visible { border-color: var(--muted); outline: none; }
+  .card.human { border: 2px solid var(--human); background: var(--human-bg); }
+  .card.ready { border: 2px solid var(--pass); }
+  .id { font: 600 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .title { margin: 2px 0 6px; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 600; padding: 1px 7px;
+         border-radius: 99px; margin-bottom: 6px; }
+  .tag.human { background: var(--human); color: #000; }
+  .tag.ready { background: var(--pass); color: #fff; }
+  .rounds { display: flex; flex-direction: column; gap: 4px; }
+  .row { display: flex; gap: 4px; align-items: center; }
+  .row .r { font-size: 10px; color: var(--muted); width: 22px; }
+  .chip { font-size: 10px; font-weight: 600; padding: 2px 6px; border-radius: 4px;
+          background: var(--pend-bg); color: var(--pend); }
+  .chip.PASS { background: var(--pass-bg); color: var(--pass); }
+  .chip.CHANGES { background: var(--chg-bg); color: var(--chg); }
+  .note { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .empty { color: var(--muted); font-size: 12px; padding: 8px; }
+  .closed { padding: 0 24px 24px; color: var(--muted); font-size: 12px; }
+  /* waiting-on-you strip */
+  .waiting { margin: 4px 24px 0; padding: 10px 12px; border: 2px solid var(--human);
+             background: var(--human-bg); border-radius: 10px; }
+  .waiting[hidden] { display: none; }
+  .waiting h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .06em;
+                color: var(--human-ink); margin: 0 0 6px; }
+  .wait-item { padding: 6px 0; border-top: 1px solid color-mix(in srgb, var(--human) 30%, transparent); }
+  .wait-item:first-of-type { border-top: 0; }
+  .wait-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .wait-head .what { font-weight: 600; }
+  .wait-head .waited { color: var(--muted); font-size: 12px; }
+  .cmds { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+  .cmd { display: inline-flex; align-items: center; gap: 4px; background: var(--panel);
+         border: 1px solid var(--line); border-radius: 6px; padding: 1px 2px 1px 6px; }
+  .cmd code { font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; user-select: all; }
+  .cmd button { font-size: 11px; border: 1px solid var(--line); background: none; color: var(--ink);
+                border-radius: 4px; padding: 0 6px; cursor: pointer; }
+  .cmd button:focus-visible { outline: 2px solid var(--human); }
+  /* card extras */
+  .agent { font-size: 12px; margin-top: 6px; }
+  .tag.stale { background: var(--chg); color: #fff; }
+  .alert { font-size: 12px; color: var(--chg); font-weight: 600; margin-top: 6px; word-break: break-word; }
+  .route { font-size: 11px; color: var(--muted); margin-top: 2px; word-break: break-word; }
+  .push { font-size: 11px; font-weight: 600; margin-top: 6px; }
+  .push.yes { color: var(--pass); }
+  .push.no { color: var(--human-ink); }
+  .push.unknown { color: var(--muted); }
+  /* drawer */
+  aside { position: fixed; inset: 0 0 0 auto; width: min(720px, 100vw); background: var(--panel);
+          border-left: 1px solid var(--line); display: flex; flex-direction: column;
+          box-shadow: -8px 0 24px rgb(0 0 0 / .12); }
+  aside[hidden] { display: none; }
+  .dhead { padding: 16px 20px; border-bottom: 1px solid var(--line); display: flex;
+           justify-content: space-between; gap: 12px; }
+  .dhead button { background: none; border: 1px solid var(--line); color: var(--ink);
+                  border-radius: 6px; padding: 2px 10px; cursor: pointer; font-size: 16px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 4px; padding: 10px 20px; border-bottom: 1px solid var(--line); }
+  .tabs button { font: 12px ui-monospace, Menlo, monospace; border: 1px solid var(--line);
+                 background: none; color: var(--ink); border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+  .tabs button[aria-selected="true"] { background: var(--ink); color: var(--panel); }
+  .doc { padding: 16px 20px 40px; overflow-y: auto; }
+  .doc h1, .doc h2, .doc h3 { font-size: 15px; margin: 18px 0 6px; }
+  .doc h1 { font-size: 17px; }
+  .doc pre { background: var(--bg); padding: 10px; border-radius: 6px; overflow-x: auto; font-size: 12px; }
+  .doc code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+  .doc .verdict { font-weight: 700; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Suppoty Factory</h1>
+  <span class="meta" id="meta">loading board.json…</span>
+</header>
+<section class="waiting" id="waiting" hidden aria-label="Waiting on you"></section>
+<main class="board" id="board"></main>
+<div class="closed" id="closed"></div>
+
+<aside id="drawer" hidden aria-label="Job files">
+  <div class="dhead"><div><div class="id" id="dId"></div><div id="dTitle"></div></div>
+    <button id="close" aria-label="Close">×</button></div>
+  <div class="tabs" id="tabs" role="tablist"></div>
+  <div class="doc" id="doc"></div>
+</aside>
+
+<script>
+const COLUMNS = [
+  { key: "spec", label: "Spec", stages: ["spec"] },
+  { key: "build", label: "Build", stages: ["build"] },
+  { key: "review", label: "Review", stages: ["review"] },
+  { key: "approval", label: "Approver", stages: ["approval"] },
+  { key: "you", label: "Waiting for you", stages: ["spec-approval", "ready", "needs-human"] },
+  { key: "merged", label: "Merged", stages: ["merged"] },
+];
+const REVIEWERS = [["security", "sec"], ["ux", "ux"], ["ui", "ui"], ["code", "code"]];
+const AGENT_STAGES = ["spec", "build", "review", "approval"];
+const WAITING_STAGES = ["spec-approval", "ready", "needs-human"];
+const STALE_MS = 45 * 60 * 1000;
+let board = { jobs: [] }, openJob = null;
+
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+// ?board=<file> loads another board under factory/ (e.g. fixtures/board.sample.json).
+// Only relative paths of [a-z0-9._/-] ending in .json, with no "..", no leading "/".
+const BOARD_PARAM = new URLSearchParams(location.search).get("board");
+const BOARD_OK = BOARD_PARAM === null ||
+  (/^[a-z0-9._\/-]+\.json$/.test(BOARD_PARAM) && !BOARD_PARAM.includes("..") && !BOARD_PARAM.startsWith("/"));
+const BOARD_URL = BOARD_PARAM !== null && BOARD_OK ? BOARD_PARAM : "board.json";
+
+const ms = iso => { const t = Date.parse(iso || ""); return Number.isFinite(t) ? t : null; };
+function ago(iso) {
+  const t = ms(iso); if (t === null) return "";
+  const m = Math.max(0, Math.floor((Date.now() - t) / 60000));
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m / 60);
+  if (h < 24) return `${h}h ${m % 60}m`;
+  return `${Math.floor(h / 24)}d ${h % 24}h`;
+}
+
+function reason(job) {
+  if (job.action) return job.action;
+  if (job.stage === "spec-approval") return (job.round || 0) > 0
+    ? "CRITICAL after the diff: approve, rework or discard" : "CRITICAL: approve the spec before build";
+  if (job.stage === "ready") return "approver recommends APPROVE: inspect the diff, then merge?";
+  return job.note ? `needs you: ${job.note}` : "needs you: read decision.md or notes";
+}
+
+function commands(job) {
+  const base = board.base || "<base>";
+  // spec-approval: rework only once a build exists (round > 0); never git diff before it
+  if (job.stage === "spec-approval") return (job.round || 0) > 0
+    ? [`/factory approve ${job.id}`, `/factory rework ${job.id} <note>`, `/factory discard ${job.id}`]
+    : [`/factory approve ${job.id}`, `/factory discard ${job.id}`];
+  return [
+    `git diff ${base}...factory/${job.id}`,
+    `/factory approve ${job.id}`,
+    `/factory rework ${job.id} <note>`,
+    `/factory discard ${job.id}`,
+  ];
+}
+
+function waitingStrip(jobs) {
+  const el = document.getElementById("waiting");
+  const list = jobs.filter(j => WAITING_STAGES.includes(j.stage));
+  el.hidden = list.length === 0;
+  el.innerHTML = list.length ? `<h2>Waiting on you (${list.length})</h2>` + list.map(j => {
+    const waited = ago(j.waitingSince || j.updated);
+    return `<div class="wait-item" data-id="${esc(j.id)}">
+      <div class="wait-head"><span class="id">${esc(j.id)}</span>
+        <span class="what">${esc(reason(j))}</span>
+        ${waited ? `<span class="waited">waiting ${esc(waited)}</span>` : ""}</div>
+      <div class="cmds">${commands(j).map(c =>
+        `<span class="cmd"><code>${esc(c)}</code><button type="button" data-copy="${esc(c)}" aria-label="Copy: ${esc(c)}">copy</button></span>`).join("")}</div>
+    </div>`;
+  }).join("") : "";
+}
+
+// Only the reviewers the classifier selected, when the job has them; otherwise all four.
+function reviewersFor(job) {
+  const sel = Array.isArray(job.reviewers) && job.reviewers.length ? job.reviewers : null;
+  return sel ? REVIEWERS.filter(([k]) => sel.includes(k)) : REVIEWERS;
+}
+
+function chips(reviews, job) {
+  return reviewersFor(job).map(([k, short]) => {
+    const v = (reviews || {})[k] || "pending";
+    return `<span class="chip ${esc(v)}" title="${k}: ${esc(v)}">${short}</span>`;
+  }).join("");
+}
+
+function card(job) {
+  const rounds = [...(job.history || [])];
+  if (job.reviews && job.round) rounds.push({ round: job.round, reviews: job.reviews });
+  const human = job.stage === "needs-human" || job.stage === "spec-approval";
+  let tag = job.stage === "spec-approval" ? `<span class="tag human">approve spec</span>`
+          : job.stage === "needs-human" ? `<span class="tag human">needs you</span>`
+          : job.stage === "ready" ? `<span class="tag ready">agent approved, merge?</span>` : "";
+  let agent = "";
+  if (AGENT_STAGES.includes(job.stage)) {
+    const since = job.agent && job.agent.since ? job.agent.since : job.updated;
+    const t = ms(since);
+    if (t !== null && Date.now() - t > STALE_MS)
+      tag += `<span class="tag stale" title="no board update for over 45 minutes">stale?</span> `;
+    if (job.agent && job.agent.name)
+      agent = `<div class="agent">running: <b>${esc(job.agent.name)}</b>${ago(job.agent.since) ? ` · ${esc(ago(job.agent.since))}` : ""}</div>`;
+  }
+  const push = job.stage !== "merged" ? ""
+    : job.pushed === true ? `<div class="push yes">pushed</div>`
+    : job.pushed === false ? `<div class="push no">not pushed</div>`
+    : `<div class="push unknown">push unknown</div>`;
+  const alerts = Array.isArray(job.alerts) ? job.alerts : [];
+  const route = job.risk || job.jobType
+    ? `<div class="route">${esc([job.risk, job.jobType].filter(Boolean).join(" · "))}</div>` : "";
+  const ctx = Array.isArray(job.context) && job.context.length
+    ? `<div class="route">ctx: ${esc(job.context.join(", "))}</div>` : "";
+  return `<div class="card ${human ? "human" : job.stage === "ready" ? "ready" : ""}"
+      tabindex="0" data-id="${esc(job.id)}">
+    ${tag}<div class="id">${esc(job.id)}</div>
+    <div class="title">${esc(job.title)}</div>
+    ${route}${ctx}
+    <div class="rounds">${rounds.map(r => `<div class="row"><span class="r">R${esc(r.round)}</span>${chips(r.reviews, job)}</div>`).join("")}</div>
+    ${agent}
+    ${alerts.map(a => `<div class="alert">alert: ${esc(a)}</div>`).join("")}
+    ${job.note ? `<div class="note">${esc(job.note)}</div>` : ""}
+    ${push}
+  </div>`;
+}
+
+function render() {
+  const jobs = Array.isArray(board.jobs) ? board.jobs : [];
+  waitingStrip(jobs);
+  document.getElementById("board").innerHTML = COLUMNS.map(col => {
+    const list = jobs.filter(j => col.stages.includes(j.stage));
+    return `<section class="col ${col.key}"><h2><span>${col.label}</span><span>${list.length}</span></h2>
+      <div class="stack">${list.map(card).join("") || `<div class="empty">—</div>`}</div></section>`;
+  }).join("");
+  const closed = jobs.filter(j => j.stage === "discarded");
+  document.getElementById("closed").textContent = closed.length ? `Discarded: ${closed.map(j => j.id).join(", ")}` : "";
+  const waiting = jobs.filter(j => WAITING_STAGES.includes(j.stage)).length;
+  document.getElementById("meta").textContent =
+    (BOARD_OK ? "" : `invalid ?board= value, showing board.json · `) +
+    (BOARD_URL !== "board.json" ? `board: ${BOARD_URL} · ` : "") +
+    `base: ${board.base || "?"} · ${jobs.length} jobs · ${waiting} waiting for you · updated ${new Date().toLocaleTimeString()}`;
+  document.title = waiting ? `(${waiting}) Suppoty Factory` : "Suppoty Factory";
+}
+
+async function poll() {
+  try {
+    const res = await fetch(BOARD_URL, { cache: "no-store" });
+    if (res.ok) { board = await res.json(); render(); }
+    else document.getElementById("meta").textContent = `can't read ${BOARD_URL} (HTTP ${res.status})`;
+  } catch { document.getElementById("meta").textContent = `can't read ${BOARD_URL} (serve this folder with python3 -m http.server)`; }
+}
+
+document.getElementById("waiting").addEventListener("click", async e => {
+  const b = e.target.closest("button[data-copy]"); if (!b) return;
+  try { await navigator.clipboard.writeText(b.dataset.copy); b.textContent = "copied"; }
+  catch { const r = document.createRange(); r.selectNodeContents(b.previousElementSibling);
+          const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); b.textContent = "selected"; }
+  setTimeout(() => { b.textContent = "copy"; }, 1500);
+});
+
+// Tiny markdown: headings, fenced code, lists, bold, inline code.
+function md(text) {
+  const out = []; let code = false, buf = [];
+  for (const line of text.split("\n")) {
+    if (line.startsWith("```")) {
+      if (code) { out.push(`<pre><code>${esc(buf.join("\n"))}</code></pre>`); buf = []; }
+      code = !code; continue;
+    }
+    if (code) { buf.push(line); continue; }
+    let h = esc(line).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+    if (/^(VERDICT: |APPROVE$|ESCALATE$)/.test(line)) out.push(`<p class="verdict">${h}</p>`);
+    else if (/^#{1,3} /.test(line)) { const n = line.match(/^#+/)[0].length; out.push(`<h${n}>${h.slice(n + 1)}</h${n}>`); }
+    else if (/^\s*[-*] /.test(line)) out.push(`<div>• ${h.replace(/^\s*[-*] /, "")}</div>`);
+    else out.push(h ? `<div>${h}</div>` : "<br>");
+  }
+  return out.join("");
+}
+
+function filesFor(job) {
+  const f = ["feature.md", "manifest.json", "spec.md", "build.md"];
+  for (let r = 1; r <= (job.round || 0); r++)
+    for (const [k] of REVIEWERS) f.push(`round-${r}/review-${k}.md`);
+  for (let k = 1; k <= (job.reworks || 0); k++) f.push(`rework-${k}.md`);
+  f.push("decision.md");
+  if (job.notes) f.push("notes.md");
+  return f;
+}
+
+async function openDrawer(id) {
+  const job = (board.jobs || []).find(j => j.id === id); if (!job) return;
+  openJob = id;
+  document.getElementById("dId").textContent = `${job.id} · ${job.branch} · ${job.stage}`;
+  document.getElementById("dTitle").textContent = job.title || "";
+  const found = [];
+  await Promise.all(filesFor(job).map(async (p, i) => {
+    try { const r = await fetch(`jobs/${encodeURIComponent(id)}/${p}`, { cache: "no-store" }); if (r.ok) found[i] = { p, t: await r.text() }; } catch {}
+  }));
+  const files = found.filter(Boolean);
+  const tabs = document.getElementById("tabs");
+  tabs.innerHTML = files.map((f, i) => `<button role="tab" data-i="${i}">${esc(f.p)}</button>`).join("") || "<span class='empty'>no files yet</span>";
+  const show = i => {
+    tabs.querySelectorAll("button").forEach(b => b.setAttribute("aria-selected", b.dataset.i == i));
+    document.getElementById("doc").innerHTML = !files[i] ? ""
+      : files[i].p.endsWith(".json") ? `<pre><code>${esc(files[i].t)}</code></pre>` : md(files[i].t);
+  };
+  tabs.onclick = e => { if (e.target.dataset.i) show(+e.target.dataset.i); };
+  show(files.length - 1);
+  document.getElementById("drawer").hidden = false;
+}
+
+document.getElementById("board").addEventListener("click", e => { const c = e.target.closest(".card"); if (c) openDrawer(c.dataset.id); });
+document.getElementById("board").addEventListener("keydown", e => { const c = e.target.closest(".card"); if (c && e.key === "Enter") openDrawer(c.dataset.id); });
+document.getElementById("close").onclick = () => { document.getElementById("drawer").hidden = true; openJob = null; };
+document.addEventListener("keydown", e => { if (e.key === "Escape") document.getElementById("close").click(); });
+
+poll(); setInterval(poll, 3000);
+</script>
+</body>
+</html>

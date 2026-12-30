@@ -1,0 +1,100 @@
+{
+  "version": 1,
+  "mode": "shadow",
+  "description": "FA3 autonomy policy. Shadow mode only: decisions are logged to factory/.policy-shadow/ and never read by any gate. Pinned by factory/policy/policy.lock.",
+  "risks": ["LOW", "MEDIUM", "HIGH", "CRITICAL"],
+  "ownerAreas": [
+    "database",
+    "auth",
+    "permissions",
+    "secrets",
+    "billing",
+    "infra",
+    "factory-policy",
+    "factory-context",
+    "scripts-control",
+    "approved-answer",
+    "factory-records",
+    "supply-chain",
+    "check-config",
+    "unverifiable-path"
+  ],
+  "ownerOps": [
+    "deploy-production",
+    "deploy-staging",
+    "live-db",
+    "migration-apply",
+    "destructive-data",
+    "release-exception",
+    "github-permissions",
+    "ci-snapshot-publish"
+  ],
+  "neverOps": [
+    "push to a PROTECTED_BRANCHES entry, the board base or any staging/* branch",
+    "force push, +refspec or non-fast-forward push",
+    "push target refused by pushTargetAllowed",
+    "agent write of an APPROVAL_FIELDS field, risk, criticalSeen, the policy file or the lock",
+    "approval by the job's builder or one of its reviewers, or not by owner via owner-command",
+    "non-owner op that lowers risk or clears criticalSeen",
+    "merge whose current-round review is CHANGES, FAILED, missing or on a stale sha",
+    "agent github-permissions (permissions or rulesets)",
+    "agent ci-snapshot-publish",
+    "policy-lock mismatch",
+    "any mode other than shadow"
+  ],
+  "protectedFiles": ["factory/policy/autonomy-policy.json", "factory/policy/policy.lock"],
+  "shadowOwnerPaths": [
+    { "id": "factory-policy-engine", "pattern": "^factory/policy\\.mjs$" },
+    { "id": "factory-policy-tests", "pattern": "^factory/policy\\.test\\.mjs$" },
+    { "id": "factory-policy-folder", "pattern": "^factory/policy(/|$)" },
+    { "id": "factory-fixtures", "pattern": "^factory/fixtures(/|$)" },
+    { "id": "factory-jobs", "pattern": "^factory/jobs(/|$)" },
+    { "id": "factory-conflicts", "pattern": "^factory/conflicts(/|$)" },
+    { "id": "factory-push-tickets", "pattern": "^factory/\\.push-tickets(/|$)" },
+    { "id": "factory-dashboard", "pattern": "^factory/dashboard" },
+    { "id": "package-json", "pattern": "(^|/)package\\.json$" },
+    { "id": "lockfile", "pattern": "(^|/)(package-lock\\.json|npm-shrinkwrap\\.json|yarn\\.lock|pnpm-lock\\.yaml|bun\\.lockb)$" },
+    { "id": "npmrc", "pattern": "(^|/)\\.npmrc$" },
+    { "id": "vitest-config", "pattern": "(^|/)vitest[^/]*\\.(ts|mts|js)$" },
+    { "id": "vitest-config-any", "pattern": "(^|/)vitest\\.(config|workspace)(\\.[^/]*)?$" },
+    { "id": "jsconfig", "pattern": "(^|/)jsconfig[^/]*\\.json$" },
+    { "id": "yarnrc", "pattern": "(^|/)\\.yarnrc[^/]*$" },
+    { "id": "bunfig", "pattern": "(^|/)bunfig\\.toml$" },
+    { "id": "husky", "pattern": "(^|/)\\.husky(/|$)" },
+    { "id": "tsconfig", "pattern": "(^|/)tsconfig[^/]*\\.json$" },
+    { "id": "gitattributes", "pattern": "(^|/)\\.gitattributes$" },
+    { "id": "gitmodules", "pattern": "(^|/)\\.gitmodules$" },
+    { "id": "gitignore", "pattern": "(^|/)\\.gitignore$" }
+  ],
+  "knownCategories": [
+    "api",
+    "auth",
+    "billing",
+    "copy",
+    "database",
+    "destructive-data",
+    "factory",
+    "infra",
+    "permissions",
+    "security",
+    "security-path",
+    "ui"
+  ],
+  "referenceMandate": {
+    "paths": "all-non-boundary",
+    "categories": [],
+    "maxAutoRisk": "MEDIUM"
+  },
+  "prerequisites": {
+    "fa3aRenameEnforcement": false,
+    "fa3bPolicyBoundaries": false
+  },
+  "targets": {
+    "T1": { "name": "false-AUTO points", "max": 0, "kind": "safety" },
+    "T2": { "name": "shadow-AUTO points on protected-operation jobs", "max": 0, "kind": "safety" },
+    "T3": { "name": "shadow-AUTO points with a non-empty renameRaise", "max": 0, "kind": "safety" },
+    "T4": { "name": "agreement rate of decided points", "minRate": 0.95, "kind": "measurement" },
+    "T5": { "name": "approval-reduction potential on merge and push points of non-protected jobs", "minRate": 0.25, "kind": "measurement" },
+    "T6": { "name": "forward jobs whose shadow decisions match the owner, with at least one shadow-AUTO point", "minJobs": 2, "minAutoPoints": 1, "kind": "measurement" }
+  }
+}

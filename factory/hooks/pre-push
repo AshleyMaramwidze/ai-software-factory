@@ -1,0 +1,75 @@
+#!/bin/sh
+# Factory pre-push hook (job 016). POSIX sh, no dependencies.
+#
+# Defense in depth only: it catches mistakes, it is NOT a security boundary.
+# `git push --no-verify`, another core.hooksPath, a clone without this hook, any other
+# Git client and the GitHub web UI or API all bypass it, and anything that can write the
+# integration ticket gets past the ticket check. The only remote boundary is branch
+# protection or rulesets on GitHub, configured by the human.
+#
+# Active when core.hooksPath=factory/hooks (`node factory/factory.mjs install-hooks`).
+# git passes "<local ref> <local sha> <remote ref> <remote sha>" lines on stdin.
+# The whole push is refused (exit 1) when any line:
+#   - targets anything other than refs/heads/claude/factory-state,
+#     refs/heads/claude/factory-integration or refs/heads/claude/factory/<id>
+#   - targets main, master, feat/platform-and-business-brain or the board's base
+#   - deletes a ref, or is not a fast-forward
+#   - pushes to claude/factory-integration a sha other than the one in
+#     factory/.push-tickets/claude-factory-integration.json
+
+zero=0000000000000000000000000000000000000000
+top=$(git rev-parse --show-toplevel 2>/dev/null) || top=.
+board="$top/factory/board.json"
+ticket="$top/factory/.push-tickets/claude-factory-integration.json"
+base=""
+if [ -f "$board" ]; then
+  base=$(sed -n 's/^[[:space:]]*"base"[[:space:]]*:[[:space:]]*"\([^"]*\)".*$/\1/p' "$board" | head -n 1)
+fi
+
+status=0
+refuse() {
+  echo "factory pre-push: refused $1: $2" >&2
+  status=1
+}
+
+while read -r lref lsha rref rsha; do
+  [ -n "$rref" ] || continue
+  case "$rref" in
+    refs/heads/main|refs/heads/master|refs/heads/feat/platform-and-business-brain)
+      refuse "$rref" "protected branch"; continue ;;
+  esac
+  if [ -n "$base" ] && [ "$rref" = "refs/heads/$base" ]; then
+    refuse "$rref" "the factory base branch"; continue
+  fi
+  case "$rref" in
+    refs/heads/claude/factory-state|refs/heads/claude/factory-integration) ;;
+    refs/heads/claude/factory/*)
+      id=${rref#refs/heads/claude/factory/}
+      case "$id" in
+        ''|*/*|*[!A-Za-z0-9._-]*|*..*) refuse "$rref" "not a claude/factory/<id> branch"; continue ;;
+      esac ;;
+    *) refuse "$rref" "not a factory destination"; continue ;;
+  esac
+  if [ "$lsha" = "$zero" ]; then
+    refuse "$rref" "deletion"; continue
+  fi
+  if [ "$rsha" != "$zero" ]; then
+    if ! git cat-file -e "$rsha^{commit}" 2>/dev/null; then
+      refuse "$rref" "remote tip $rsha is unknown locally (fetch first)"; continue
+    fi
+    if ! git merge-base --is-ancestor "$rsha" "$lsha" 2>/dev/null; then
+      refuse "$rref" "not a fast-forward"; continue
+    fi
+  fi
+  if [ "$rref" = "refs/heads/claude/factory-integration" ]; then
+    tsha=""
+    if [ -f "$ticket" ]; then
+      tsha=$(sed -n 's/^[[:space:]]*"sha"[[:space:]]*:[[:space:]]*"\([0-9a-f]\{40\}\)".*$/\1/p' "$ticket" | head -n 1)
+    fi
+    if [ -z "$tsha" ] || [ "$tsha" != "$lsha" ]; then
+      refuse "$rref" "sha $lsha is not the sha in factory/.push-tickets/claude-factory-integration.json"; continue
+    fi
+  fi
+done
+
+exit $status
